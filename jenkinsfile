@@ -1,0 +1,20 @@
+pipeline {
+    agent any
+
+    stages {
+        stage('Git Checkout') {
+            steps {
+                git branch: 'main',
+                    url: 'https://github.com/douaJlassi/DevOps-AppGestionDesProjets.git'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                dir('backend') {
+                    sh 'mvn compile'
+                }
+            }
+        }
+    }
+}
