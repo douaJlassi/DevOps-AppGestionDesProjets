@@ -68,21 +68,36 @@ pipeline {
             }
         }
 
-        stage('Deploy Backend') {
-            steps {
-                sh '''
-                    docker rm -f backend-app || true
+        
+stage('Deploy Backend') {
+    steps {
+        withCredentials([usernamePassword(
+            credentialsId: 'dockerhub-credentials',
+            usernameVariable: 'DOCKER_USER',
+            passwordVariable: 'DOCKER_PASSWORD'
+        )]) {
+            sh '''
+                set +x
 
-                    docker pull "$DOCKER_IMAGE"
+                echo "$DOCKER_PASSWORD" | docker login \
+                    -u "$DOCKER_USER" --password-stdin
 
-                    docker run -d \
-                        --name backend-app \
-                        --network app-network \
-                        -p 8080:8080 \
-                        "$DOCKER_IMAGE"
-                '''
-            }
+                docker rm -f backend-app || true
+
+                docker pull "$DOCKER_IMAGE"
+
+                docker run -d \
+                    --name backend-app \
+                    --network app-network \
+                    -p 8080:8080 \
+                    "$DOCKER_IMAGE"
+
+                docker logout
+            '''
         }
+    }
+}
+
 
         stage('Verify Deployment') {
             steps {
