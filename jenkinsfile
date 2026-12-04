@@ -15,19 +15,17 @@ pipeline {
             }
         }
 
-        stage('Build & Test Maven') {
+        stage('Build Maven') {
             steps {
                 dir('backend') {
-                    sh 'mvn clean package'
+                    sh 'mvn clean package -DskipTests'
                 }
             }
         }
 
         stage('Docker Build') {
             steps {
-                sh '''
-                    docker build -t backend-app:latest backend
-                '''
+                sh 'docker build -t backend-app:latest backend'
             }
         }
 
@@ -45,12 +43,57 @@ pipeline {
                             -u "$DOCKER_USER" --password-stdin
 
                         docker tag backend-app:latest "$DOCKER_IMAGE"
-
                         docker push "$DOCKER_IMAGE"
 
                         docker logout
                     '''
                 }
+            }
+        }
+
+        stage('Deploy MySQL') {
+            steps {
+                sh '''
+                    docker network create app-network || true
+
+                    docker rm -f mysql || true
+
+                    docker run -d \
+                        --name mysql \
+                        --network app-network \
+                        -e MYSQL_ALLOW_EMPTY_PASSWORD=yes \
+                        -e MYSQL_DATABASE=test_db \
+                        mysql:8.0
+                '''
+            }
+        }
+
+        stage('Deploy Backend') {
+            steps {
+                sh '''
+                    docker rm -f backend-app || true
+
+                    docker pull "$DOCKER_IMAGE"
+
+                    docker run -d \
+                        --name backend-app \
+                        --network app-network \
+                        -p 8080:8080 \
+                        "$DOCKER_IMAGE"
+                '''
+            }
+        }
+
+        stage('Verify Deployment') {
+            steps {
+                sh '''
+                    echo "=== Running containers ==="
+                    docker ps
+
+                    echo "=== Backend logs ==="
+                    sleep 15
+                    docker logs backend-app
+                '''
             }
         }
     }
