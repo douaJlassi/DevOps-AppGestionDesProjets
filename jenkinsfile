@@ -1,7 +1,13 @@
+
 pipeline {
     agent any
 
+    environment {
+        DOCKER_IMAGE = 'douajlassi/backend-app:latest'
+    }
+
     stages {
+
         stage('Git Checkout') {
             steps {
                 git branch: 'main',
@@ -9,10 +15,41 @@ pipeline {
             }
         }
 
-        stage('Build') {
+        stage('Build & Test Maven') {
             steps {
                 dir('backend') {
-                    sh 'mvn compile'
+                    sh 'mvn clean package'
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                sh '''
+                    docker build -t backend-app:latest backend
+                '''
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASSWORD'
+                )]) {
+                    sh '''
+                        set +x
+
+                        echo "$DOCKER_PASSWORD" | docker login \
+                            -u "$DOCKER_USER" --password-stdin
+
+                        docker tag backend-app:latest "$DOCKER_IMAGE"
+
+                        docker push "$DOCKER_IMAGE"
+
+                        docker logout
+                    '''
                 }
             }
         }
