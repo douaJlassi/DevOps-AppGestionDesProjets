@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -51,53 +50,31 @@ pipeline {
             }
         }
 
-        stage('Deploy MySQL') {
+        stage('Deploy with Docker Compose') {
             steps {
-                sh '''
-                    docker network create app-network || true
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASSWORD'
+                )]) {
+                    sh '''
+                        set +x
+                        set -e
 
-                    docker rm -f mysql || true
+                        echo "$DOCKER_PASSWORD" | docker login \
+                            -u "$DOCKER_USER" --password-stdin
 
-                    docker run -d \
-                        --name mysql \
-                        --network app-network \
-                        -e MYSQL_ALLOW_EMPTY_PASSWORD=yes \
-                        -e MYSQL_DATABASE=test_db \
-                        mysql:8.0
-                '''
+                        docker rm -f backend-app mysql || true
+
+                        docker compose pull
+
+                        docker compose up -d
+
+                        docker logout
+                    '''
+                }
             }
         }
-
-        
-stage('Deploy Backend') {
-    steps {
-        withCredentials([usernamePassword(
-            credentialsId: 'dockerhub-credentials',
-            usernameVariable: 'DOCKER_USER',
-            passwordVariable: 'DOCKER_PASSWORD'
-        )]) {
-            sh '''
-                set +x
-
-                echo "$DOCKER_PASSWORD" | docker login \
-                    -u "$DOCKER_USER" --password-stdin
-
-                docker rm -f backend-app || true
-
-                docker pull "$DOCKER_IMAGE"
-
-                docker run -d \
-                    --name backend-app \
-                    --network app-network \
-                    -p 8080:8080 \
-                    "$DOCKER_IMAGE"
-
-                docker logout
-            '''
-        }
-    }
-}
-
 
         stage('Verify Deployment') {
             steps {
@@ -106,8 +83,10 @@ stage('Deploy Backend') {
                     docker ps
 
                     echo "=== Backend logs ==="
-                    sleep 15
-                    docker logs backend-app
+                    docker compose logs --tail=100 springapp
+
+                    echo "=== MySQL logs ==="
+                    docker compose logs --tail=100 mysql
                 '''
             }
         }
